@@ -2,114 +2,207 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Employee Portal</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employee Search</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .container { max-width: 1400px; }
+        /* Make table headers sticky for better UX on long results */
+        .table-responsive { max-height: 70vh; overflow-y: auto; }
+        .table thead th { position: sticky; top: 0; background-color: #343a40; z-index: 10; }
+        .pagination-bar { margin-top: 1.5rem; border-top: 1px solid #dee2e6; padding-top: 1rem; }
+    </style>
 </head>
 <body>
-<div class="container mt-5">
-    <h1 class="mb-4">Employee Portal</h1>
+<div class="container mt-5 shadow-lg p-4 bg-white rounded-3">
+    <h1 class="mb-4 text-primary border-bottom pb-2">Employee Directory Search</h1>
 
-    <form method="post" class="row g-3 mb-4">
-        <div class="col-md-2">
-            <input type="text" name="emp_id" class="form-control" placeholder="Employee ID" value="{{ filters.get('emp_id','') }}">
+    {% if error_message %}
+        <div class="alert alert-danger" role="alert">
+            <strong>Database Error:</strong> {{ error_message }}
         </div>
-        <div class="col-md-2">
-            <input type="text" name="name" class="form-control" placeholder="Name" value="{{ filters.get('name','') }}">
+    {% endif %}
+
+    <form method="POST" class="row g-3 mb-4 p-3 bg-light rounded-3 border">
+        
+        {% set form_data = request.form if request.method == 'POST' else request.args %}
+        {% set current_emp_id = form_data.get('emp_id', '') %}
+        {% set current_name = form_data.get('name', '') %}
+        {% set current_dept = form_data.get('department_filter', 'all') %}
+        {% set current_min_rating = form_data.get('min_rating', '') %}
+        {% set current_max_rating = form_data.get('max_rating', '') %}
+        {% set current_sort = form_data.get('sort_by', 'name') %}
+        {% set current_sort_dir = form_data.get('sort_direction', 'ASC') %}
+
+        <div class="col-md-3">
+            <label for="emp_id" class="form-label text-muted">Employee ID</label>
+            <input type="text" name="emp_id" id="emp_id" class="form-control" placeholder="ID" value="{{ current_emp_id }}">
         </div>
-        <div class="col-md-2">
-            <input type="text" name="department" class="form-control" placeholder="Department" value="{{ filters.get('department','') }}">
+
+        <div class="col-md-3">
+            <label for="name" class="form-label text-muted">Employee Name</label>
+            <input type="text" name="name" id="name" class="form-control" placeholder="Name (Partial Match)" value="{{ current_name }}">
         </div>
-        <div class="col-md-2">
-            <input type="text" name="salary" class="form-control" placeholder="Salary filter (e.g., >50000)" value="{{ filters.get('salary','') }}">
-        </div>
-        <div class="col-md-2">
-            <input type="text" name="experience_years" class="form-control" placeholder="Experience filter (e.g., >2)" value="{{ filters.get('experience_years','') }}">
-        </div>
-        <div class="col-md-2">
-            <select name="sort_by" class="form-select">
-                <option value="name" {% if sort_by=='name' %}selected{% endif %}>Sort by Name</option>
-                <option value="salary" {% if sort_by=='salary' %}selected{% endif %}>Sort by Salary</option>
-                <option value="department" {% if sort_by=='department' %}selected{% endif %}>Sort by Department</option>
-                <option value="experience_years" {% if sort_by=='experience_years' %}selected{% endif %}>Sort by Experience</option>
+
+        <div class="col-md-3">
+            <label for="department_filter" class="form-label text-muted">Filter By Department</label>
+            <select name="department_filter" id="department_filter" class="form-select">
+                <option value="all">-- All Departments --</option>
+                {% for dept in departments %}
+                <option value="{{ dept }}" {% if current_dept == dept %}selected{% endif %}>{{ dept }}</option>
+                {% endfor %}
             </select>
         </div>
+
+        <div class="col-md-3 row g-2">
+            <label class="form-label text-muted mb-0">Rating Range (1-5)</label>
+            <div class="col-6">
+                <input type="number" name="min_rating" class="form-control form-control-sm" placeholder="Min" min="1" max="5" value="{{ current_min_rating }}">
+            </div>
+            <div class="col-6">
+                <input type="number" name="max_rating" class="form-control form-control-sm" placeholder="Max" min="1" max="5" value="{{ current_max_rating }}">
+            </div>
+        </div>
+        
+        <div class="col-md-3">
+            <label for="sort_by" class="form-label text-muted">Sort By Column</label>
+            <select name="sort_by" id="sort_by" class="form-select">
+                <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Name</option>
+                <option value="salary" {% if current_sort == 'salary' %}selected{% endif %}>Salary</option>
+                <option value="department" {% if current_sort == 'department' %}selected{% endif %}>Department</option>
+                <option value="experience_years" {% if current_sort == 'experience_years' %}selected{% endif %}>Experience</option>
+                <option value="date_of_joining" {% if current_sort == 'date_of_joining' %}selected{% endif %}>Date of Joining</option>
+                <option value="performance_rating" {% if current_sort == 'performance_rating' %}selected{% endif %}>Rating</option>
+            </select>
+        </div>
+        
         <div class="col-md-2">
-            <button type="submit" class="btn btn-primary w-100">Fetch Employees</button>
+            <label for="sort_direction" class="form-label text-muted">Direction</label>
+            <select name="sort_direction" id="sort_direction" class="form-select">
+                <option value="ASC" {% if current_sort_dir == 'ASC' %}selected{% endif %}>Ascending (A-Z, 1-9)</option>
+                <option value="DESC" {% if current_sort_dir == 'DESC' %}selected{% endif %}>Descending (Z-A, 9-1)</option>
+            </select>
+        </div>
+
+        <div class="col-md-7 d-flex align-items-end justify-content-end">
+            <button type="submit" class="btn btn-primary btn-lg w-auto px-5">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-search" viewBox="0 0 16 16">
+                    <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+                </svg>
+                &nbsp; Search & Filter
+            </button>
         </div>
     </form>
 
-    {% if results %}
-    <div class="table-responsive">
-        <table class="table table-striped table-bordered">
+    {% if search_performed and total_records > 0 %}
+    <h2 class="h5 mb-3">
+        Showing Employees {{ ((current_page - 1) * per_page) + 1 }} - 
+        {{ (current_page * per_page) if (current_page * per_page) < total_records else total_records }} 
+        of {{ total_records }} Total Results
+    </h2>
+    <div class="table-responsive border rounded">
+        <table class="table table-striped table-hover table-sm">
             <thead class="table-dark">
-                <tr>
-                    <th>ID</th>
-                    <th>Name</th>
-                    <th>Salary</th>
-                    <th>Department</th>
-                    <th>Address</th>
-                    <th>Experience</th>
-                    <th>Phone</th>
-                    <th>Email</th>
-                    <th>Joining Date</th>
-                    <th>Job Title</th>
-                    <th>Performance</th>
-                </tr>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Salary</th>
+                <th>Department</th>
+                <th>Address</th>
+                <th>Exp (Yrs)</th>
+                <th>Phone</th>
+                <th>Email</th>
+                <th>Joining Date</th>
+                <th>Job Title</th>
+                <th>Rating</th>
+            </tr>
             </thead>
             <tbody>
-                {% for emp in results %}
-                <tr>
-                    <td>{{ emp.emp_id }}</td>
-                    <td>{{ emp.name }}</td>
-                    <td>{{ emp.salary }}</td>
-                    <td>{{ emp.department }}</td>
-                    <td>{{ emp.address }}</td>
-                    <td>{{ emp.experience_years }}</td>
-                    <td>{{ emp.phone }}</td>
-                    <td>{{ emp.email }}</td>
-                    <td>{{ emp.date_of_joining }}</td>
-                    <td>{{ emp.job_title }}</td>
-                    <td>{{ emp.performance_rating }}</td>
-                </tr>
-                {% endfor %}
+            {% for row in results %}
+            <tr>
+                <td>{{ row.emp_id }}</td>
+                <td class="fw-bold">{{ row.name }}</td>
+                <td class="text-success fw-bold">${{ '{:,.2f}'.format(row.salary) }}</td>
+                <td>{{ row.department }}</td>
+                <td>{{ row.address }}</td>
+                <td>{{ row.experience_years }}</td>
+                <td>{{ row.phone }}</td>
+                <td><a href="mailto:{{ row.email }}" class="text-decoration-none">{{ row.email }}</a></td>
+                <td>{{ row.date_of_joining }}</td>
+                <td>{{ row.job_title }}</td>
+                <td>
+                    {% set badge_class = 'bg-success' if row.performance_rating >= 4 else ('bg-warning text-dark' if row.performance_rating >= 3 else 'bg-danger') %}
+                    <span class="badge {{ badge_class }}">{{ row.performance_rating }}</span>
+                </td>
+            </tr>
+            {% endfor %}
             </tbody>
         </table>
     </div>
 
-    <!-- Pagination -->
-    <nav aria-label="Page navigation">
-      <ul class="pagination justify-content-center">
-        {% if page > 1 %}
-        <li class="page-item">
-          <button class="page-link" onclick="submitPage({{ page-1 }})">Previous</button>
-        </li>
-        {% endif %}
-        {% for p in range(1, total_pages+1) %}
-        <li class="page-item {% if p==page %}active{% endif %}">
-          <button class="page-link" onclick="submitPage({{ p }})">{{ p }}</button>
-        </li>
-        {% endfor %}
-        {% if page < total_pages %}
-        <li class="page-item">
-          <button class="page-link" onclick="submitPage({{ page+1 }})">Next</button>
-        </li>
-        {% endif %}
-      </ul>
-    </nav>
+    {% if total_pages > 1 %}
+    <div class="pagination-bar d-flex justify-content-center">
+        <nav aria-label="Page navigation">
+            <ul class="pagination">
+                
+                {% set query_params = request.args.to_dict() %}
+                {% if request.method == 'POST' %}
+                    {% set query_params = request.form.to_dict() %}
+                {% endif %}
+                {% set _ = query_params.pop('page', None) %}
+                
+                {% macro url_for_page(page, query_params) -%}
+                    {% set new_params = query_params.copy() %}
+                    {% set _ = new_params.update({'page': page}) %}
+                    ?{{ new_params | urlencode }}
+                {%- endmacro %}
+
+                <li class="page-item {% if current_page == 1 %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for_page(current_page - 1, query_params) }}" aria-label="Previous">
+                        <span aria-hidden="true">&laquo;</span>
+                    </a>
+                </li>
+                
+                {% set start_page = (current_page - 2) if (current_page - 2) > 1 else 1 %}
+                {% set end_page = (current_page + 2) if (current_page + 2) < total_pages else total_pages %}
+                
+                {% if start_page > 1 %}
+                    <li class="page-item"><a class="page-link" href="{{ url_for_page(1, query_params) }}">1</a></li>
+                    {% if start_page > 2 %}<li class="page-item disabled"><span class="page-link">...</span></li>{% endif %}
+                {% endif %}
+
+                {% for page in range(start_page, end_page + 1) %}
+                    <li class="page-item {% if page == current_page %}active{% endif %}">
+                        <a class="page-link" href="{{ url_for_page(page, query_params) }}">{{ page }}</a>
+                    </li>
+                {% endfor %}
+
+                {% if end_page < total_pages %}
+                    {% if end_page < total_pages - 1 %}<li class="page-item disabled"><span class="page-link">...</span></li>{% endif %}
+                    <li class="page-item"><a class="page-link" href="{{ url_for_page(total_pages, query_params) }}">{{ total_pages }}</a></li>
+                {% endif %}
+
+                <li class="page-item {% if current_page == total_pages %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for_page(current_page + 1, query_params) }}" aria-label="Next">
+                        <span aria-hidden="true">&raquo;</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+
+    {% elif search_performed %}
+        <div class="alert alert-warning" role="alert">
+            <h4 class="alert-heading">No Results Found!</h4>
+            <p>Your filter combination or search terms returned no employees. Please adjust your criteria and try again.</p>
+        </div>
+    {% else %}
+        <div class="alert alert-info" role="alert">
+            <p class="mb-0">Welcome! Use the filters above to search, or click 'Search & Filter' to view the first page of employee data.</p>
+        </div>
     {% endif %}
 </div>
-
-<script>
-function submitPage(p) {
-    let form = document.forms[0];
-    let pageInput = document.createElement('input');
-    pageInput.type = 'hidden';
-    pageInput.name = 'page';
-    pageInput.value = p;
-    form.appendChild(pageInput);
-    form.submit();
-}
-</script>
-
 </body>
 </html>
